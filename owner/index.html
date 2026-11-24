@@ -995,7 +995,7 @@ input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.75);cursor:po
 </div> <div class="stat">
 <div class="n" id="stRevenue">₱0</div>
 <div class="l">Day total</div>
-</div> </div> <div class="card"> <div class="view-head"> <h3 id="dayTitle">Bookings</h3> <div class="toggle">
+</div> </div> <div class="card"> <div class="view-head"> <h3 id="dayTitle">Bookings</h3> <button class="btn" id="multiCourtBtn2" style="width:auto;flex:none;margin-left:auto;padding:9px 15px;font-size:12.5px;white-space:nowrap">Block multiple courts</button> <div class="toggle" style="margin-left:10px">
 <button id="tabList" class="on">List</button>
 <button id="tabGrid">Grid</button>
 </div> </div> <div id="listView">
@@ -2146,7 +2146,7 @@ function renderList(){const e=$("listView")
 ;e.innerHTML="";const t=orderGroups(DAY.filter(e=>isLiveBooking(e)));t.length?(t.forEach(t=>{
 const n=groupStatus(t),a=[...new Set(t.map(e=>e.court))].sort(),o=t.reduce((e,t)=>e+Number(t.amount||0),0),s=t[0],r=groupKey(t),i=t.map(e=>(e.slots||[]).slice().sort().join(","))
 ;let c=i.every(e=>e===i[0])?'<div class="times">'+slotsRange(s.slots)+"</div>":t.slice().sort((e,t)=>String(e.court).localeCompare(String(t.court))).map(e=>'<div class="times"><strong>'+esc(e.court)+":</strong> "+slotsRange(e.slots)+"</div>").join(""),d=""
-;"pending"===n?d='<button class="act act-confirm" data-key="'+r+'" data-act="confirm">Confirm</button><button class="act act-cancel" data-key="'+r+'" data-act="cancel">Cancel</button>':"confirmed"===n&&(d='<button class="act act-cancel" data-key="'+r+'" data-act="cancel">Cancel booking</button>')
+;"pending"===n?d='<button class="act act-confirm" data-key="'+r+'" data-act="confirm">Confirm</button><button class="act act-cancel" data-key="'+r+'" data-act="cancel">Cancel</button>':"confirmed"===n?d='<button class="act act-cancel" data-key="'+r+'" data-act="cancel">Cancel booking</button>':d='<button class="act act-confirm" data-key="'+r+'" data-act="confirm">Confirm anyway</button>'
 ;const l=document.createElement("div");l.className="booking";l.style.cursor="pointer";l.dataset.key=r;const u=emailOf(s)
 ;l.innerHTML='<div class="row1"><span class="court">'+esc(a.join(", "))+'</span><span class="badge '+n+'">'+n+'</span><span class="amt">'+peso(o)+"</span></div>"+c+'<div class="who"><strong>'+esc(nameOf(s))+"</strong> · "+esc(contactOf(s))+(u?" · "+esc(u):"")+"</div>"+(d?'<div class="actions">'+d+"</div>":""),
 e.appendChild(l)
@@ -2223,7 +2223,10 @@ t.appendChild(o),r.appendChild(t)}
 }),s.appendChild(r)})}function openDetail(e){
 const t=e.bookingId?DAY.filter(t=>t.bookingId===e.bookingId&&"cancelled"!==t.status):[e],n=t.length?t:[e],a=groupStatus(n),o=[...new Set(n.map(e=>e.court))].sort().join(", "),s=n.reduce((e,t)=>e+Number(t.amount||0),0),r=n[0],i=r.bookingId||r.id,c=r.bookingId||r.id,d=n.map(e=>(e.slots||[]).slice().sort().join(",")),l=d.every(e=>e===d[0])?'<div class="mrow"><span>Time:</span> '+slotsRange(r.slots)+"</div>":n.slice().sort((e,t)=>String(e.court).localeCompare(String(t.court))).map(e=>'<div class="mrow"><span>'+esc(e.court)+":</span> "+slotsRange(e.slots)+"</div>").join("")
 ;let u=""
-;"pending"===a?u='<button class="act act-confirm" data-key="'+i+'" data-act="confirm">Confirm</button><button class="act act-cancel" data-key="'+i+'" data-act="cancel">Cancel</button>':"confirmed"===a&&(u='<button class="act act-cancel" data-key="'+i+'" data-act="cancel">Cancel booking</button>')
+/* LAYAW-RECONFIRM — a cancelled booking used to offer nothing but Delete.
+   Payment that arrives after the hold expires is ordinary, and the record has
+   to be recoverable. */
+;"pending"===a?u='<button class="act act-confirm" data-key="'+i+'" data-act="confirm">Confirm</button><button class="act act-cancel" data-key="'+i+'" data-act="cancel">Cancel</button>':"confirmed"===a?u='<button class="act act-cancel" data-key="'+i+'" data-act="cancel">Cancel booking</button>':u='<button class="act act-confirm" data-key="'+i+'" data-act="confirm">Confirm anyway</button>'
 ;u+='<button class="act act-delete" data-key="'+i+'" data-act="delete">Delete</button>'
 ;const m=r.bookingId&&CONTACTS[r.bookingId]&&CONTACTS[r.bookingId].note?CONTACTS[r.bookingId].note:"",p=r.handledBy||r.bookingId&&CONTACTS[r.bookingId]&&CONTACTS[r.bookingId].handledBy||""
 ;$("detailModal").innerHTML="<h3>"+esc(o)+' · <span class="badge '+a+'">'+a+'</span></h3><div class="mrow"><span>Date:</span> '+niceDate(r.date)+"</div>"+l+'<div class="mrow"><span>Booker:</span> <strong>'+esc(nameOf(r))+'</strong></div><div class="mrow"><span>Contact:</span> '+esc(contactOf(r))+"</div>"+(emailOf(r)?'<div class="mrow"><span>Email:</span> '+esc(emailOf(r))+"</div>":"")+(r.paymentMethod?'<div class="mrow"><span>Payment:</span> '+esc(r.paymentMethod)+"</div>":"")+(p?'<div class="mrow"><span>Handled by:</span> '+esc(p)+"</div>":"")+'<div class="mrow"><span>Total:</span> <strong>'+peso(s)+'</strong></div><div class="note-box"><label class="note-label">Note</label><textarea id="noteInput" class="note-input" placeholder="Add a private note about this booking…">'+esc(m)+'</textarea><button class="mini-btn" id="saveNoteBtn" data-id="'+esc(r.bookingId||"")+'">Save note</button><span class="note-msg" id="noteMsg"></span></div><div class="modal-actions"><button class="btn-ghost" id="detailClose">Close</button><button class="btn-ghost" id="viewReceiptBtn">View receipt</button></div>'+(u?'<div class="modal-actions">'+u+"</div>":""),
@@ -2268,7 +2271,17 @@ async function doAction(e,t){let cx=null;if("cancel"===t){if(cx=await askCancelD
 if("delete"===t){a.forEach(id=>n.delete(db.collection("bookings").doc(id)));await n.commit();
 try{$("detailOverlay").classList.remove("show")}catch(e){}
 toast("Booking deleted."),analyticsLoaded=!1}
-else{const patch="confirm"===t?{status:"confirmed"}:{status:"cancelled",cancelledBy:cx.by,cancelReason:cx.reason||"",
+else{
+/* LAYAW-RECONFIRM — cancelling released these slots, so somebody else may be
+   holding them now. Confirming on top of that would double-book a court and
+   nobody would find out until two groups turned up. */
+if("confirm"===t){const mine=DAY.filter(b=>a.indexOf(b.id)>=0)
+;const want=new Set();mine.forEach(b=>(b.slots||[]).forEach(sl=>want.add(b.court+"|"+sl)))
+;const clash=[]
+;DAY.forEach(b=>{if(a.indexOf(b.id)>=0||!isLiveBooking(b))return
+;(b.slots||[]).forEach(sl=>{if(want.has(b.court+"|"+sl))clash.push(b.court+" "+hourLabel(hm2min(sl)))})})
+;if(clash.length)return void toast("Already taken: "+[...new Set(clash)].slice(0,3).join(", ")+". Cancel that booking first.")}
+const patch="confirm"===t?{status:"confirmed"}:{status:"cancelled",cancelledBy:cx.by,cancelReason:cx.reason||"",
 cancelledAt:firebase.firestore.FieldValue.serverTimestamp()}
 ;a.forEach(id=>n.update(db.collection("bookings").doc(id),patch)),
 await n.commit(),toast("confirm"===t?"Booking confirmed.":"Booking cancelled."),analyticsLoaded=!1}}catch(e){
@@ -2364,6 +2377,9 @@ document.addEventListener("click",e=>{const m=$("slotMenu");
 if(m&&m.classList.contains("show")&&!m.contains(e.target))closeSlotMenu()}),
 window.addEventListener("resize",()=>closeSlotMenu()),
 $("multiCourtBtn").onclick=()=>openMultiCourt(),
+/* LAYAW-MC-IN-BOOKINGS — the same picker, reachable from the screen people
+   are actually on when they want it. */
+$("multiCourtBtn2")&&($("multiCourtBtn2").onclick=()=>openMultiCourt()),
 $("multiCourtClose").onclick=()=>closeMultiCourt(),
 $("multiCourtOverlay").onclick=e=>{e.target===$("multiCourtOverlay")&&closeMultiCourt()},
 $("mcSelectAllCourts").onclick=()=>mcSelectAllCourts(!0),
