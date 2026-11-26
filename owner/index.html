@@ -160,6 +160,11 @@ background:var(--line);transition:opacity .18s ease}
 .recent-row .rc{color:var(--muted);min-width:78px}
 .recent-row .rn{flex:1}
 .badge{font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em}
+
+/* LAYAW-BLOCKS-IN-LIST */
+.booking.is-block{border-left:3px solid var(--cancel)}
+.badge.blocked{background:rgba(224,149,74,.16);color:#E0954A}
+.booking.is-block .who{color:var(--muted)}
 .badge.pending{background:var(--pend-bg);color:var(--pend-tx)}
 .badge.confirmed{background:var(--ok-bg);color:var(--ok-tx)}
 .badge.cancelled{background:#26262C;color:#8E8E97}
@@ -2142,6 +2147,34 @@ $("stPending")&&($("stPending").textContent=n);$("stConfirmed")&&($("stConfirmed
 $("stRevenue")&&($("stRevenue").textContent=peso(o))}
 function startExpiryRefresh(){if(window.__expiryTimer)clearInterval(window.__expiryTimer);
 window.__expiryTimer=setInterval(function(){try{recountStats();renderView()}catch(e){}},3e4)}
+/* LAYAW-BLOCKS-IN-LIST — the grid has always drawn blocks; the list never
+   did, so the same day looked empty in one view and busy in the other. */
+function dayBlocks(){const d=selectedDate,out=[]
+;(COURTS||[]).forEach(c=>{(c.blocks||[]).forEach(b=>{
+if(b.date!==d||!(b.slots||[]).length)return
+/* One court can carry several labels on one date — Open Play in the morning,
+   a private event at night, inside the same block entry. One row each, or the
+   list shows the first and hides the rest. */
+;const byLabel={},order=[]
+;(b.slots||[]).slice().sort().forEach(sl=>{const lab=(b.labels&&b.labels[sl])||""
+;if(!byLabel[lab]){byLabel[lab]=[];order.push(lab)}byLabel[lab].push(sl)})
+;order.forEach(lab=>out.push({court:c,name:c.name,slots:byLabel[lab],label:lab}))})})
+;return out.sort((a,b)=>String(a.slots[0]).localeCompare(String(b.slots[0]))||String(a.name).localeCompare(String(b.name)))}
+function renderListBlocks(hasBookings){const wrap=$("listView");const bl=dayBlocks()
+;if(!bl.length){if(!hasBookings)wrap.innerHTML='<div class="empty">Nothing on this date yet.</div>';return}
+;bl.forEach(b=>{const el=document.createElement("div");el.className="booking is-block"
+;el.innerHTML='<div class="row1"><span class="court">'+esc(b.name)+'</span><span class="badge blocked">blocked</span></div>'
++'<div class="times">'+slotsRange(b.slots)+'</div>'
++'<div class="who">'+(b.label?"Players see &ldquo;"+esc(b.label)+"&rdquo;":"Players see this as unavailable")+'</div>'
++'<div class="actions"><button class="act" data-court="'+esc(b.court.id)+'">Manage</button></div>'
+;wrap.appendChild(el)})
+;wrap.querySelectorAll("[data-court]").forEach(btn=>btn.onclick=()=>{
+const c=(COURTS||[]).find(x=>x.id===btn.getAttribute("data-court"));if(!c)return
+;openCourtModal(c)
+/* Carry the date across, same as tapping a blocked cell in the grid. */
+;$("cavDate").value=selectedDate;renderCavSlots(!0)
+;$("cavBulkStart").value=selectedDate;$("cavBulkEnd").value=selectedDate;renderBulkSlots()
+;try{syncAddBtn();syncBulkBtns()}catch(e){}})}
 function renderList(){const e=$("listView")
 ;e.innerHTML="";const t=orderGroups(DAY.filter(e=>isLiveBooking(e)));t.length?(t.forEach(t=>{
 const n=groupStatus(t),a=[...new Set(t.map(e=>e.court))].sort(),o=t.reduce((e,t)=>e+Number(t.amount||0),0),s=t[0],r=groupKey(t),i=t.map(e=>(e.slots||[]).slice().sort().join(","))
@@ -2152,7 +2185,8 @@ const n=groupStatus(t),a=[...new Set(t.map(e=>e.court))].sort(),o=t.reduce((e,t)
 e.appendChild(l)
 }),e.querySelectorAll(".act").forEach(e=>e.onclick=()=>doAction(e.getAttribute("data-key"),e.getAttribute("data-act"))),
 e.querySelectorAll(".booking").forEach(card=>card.onclick=ev=>{if(ev.target.closest(".act"))return;
-const grp=DAY.filter(b=>(b.bookingId||b.id)===card.dataset.key);if(grp.length)openDetail(grp[0])})):e.innerHTML='<div class="empty">No bookings for this date.</div>'
+const grp=DAY.filter(b=>(b.bookingId||b.id)===card.dataset.key);if(grp.length)openDetail(grp[0])})):0
+;renderListBlocks(t.length)
 }
 /* The same icon set and keyword matching as the booking page: a type is
    recognised by what it is called, so any venue's names land on the right
