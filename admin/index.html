@@ -128,6 +128,15 @@ input:focus{outline:2px solid var(--green);border-color:var(--green)}
 .booking.is-block{border-left:3px solid var(--cancel)}
 .badge.blocked{background:rgba(224,149,74,.16);color:#E0954A}
 .booking.is-block .who{color:var(--muted)}
+
+/* LAYAW-CANCELLED-IN-LIST */
+.cxl-head{display:flex;align-items:center;gap:7px;margin-top:6px;padding:11px 2px 0;border-top:1px solid var(--line);
+font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer;user-select:none}
+.cxl-head:hover{color:var(--text)}
+.booking.is-cxl{border-left:3px solid var(--muted);opacity:.78;margin-top:12px}
+.booking.is-cxl .amt{text-decoration:line-through;color:var(--muted)}
+.booking.is-cxl .act-delete{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.booking.is-cxl .act-delete:hover{border-color:var(--cancel);color:var(--cancel);background:transparent}
 .badge.pending{background:var(--pend-bg);color:var(--pend-tx)}
 .badge.confirmed{background:var(--ok-bg);color:var(--ok-tx)}
 .badge.cancelled{background:#26262C;color:#8E8E97}
@@ -665,7 +674,7 @@ input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.75);cursor:po
 </div> <div class="stat">
 <div class="n" id="stRevenue">₱0</div>
 <div class="l">Day total</div>
-</div> </div> <div class="card"> <div class="view-head"> <h3 id="dayTitle">Bookings</h3> <div class="toggle"> <button id="tabList" class="on">List</button> <button id="tabGrid">Grid</button> </div> </div> <div id="listView">
+</div> </div> <div class="card"> <div class="view-head"> <h3 id="dayTitle">Bookings</h3> <button class="btn" id="multiCourtBtn2" style="width:auto;flex:none;margin-left:auto;padding:9px 15px;font-size:12.5px;white-space:nowrap">Block multiple courts</button> <div class="toggle" style="margin-left:10px"> <button id="tabList" class="on">List</button> <button id="tabGrid">Grid</button> </div> </div> <div id="listView">
 </div> <div id="gridView" style="display:none"> <div id="schedPills" class="sched-pills" style="display:none"></div> <div class="table-scroll">
 <table class="sched">
 <thead>
@@ -1302,6 +1311,30 @@ if(b.date!==d||!(b.slots||[]).length)return
 ;if(!byLabel[lab]){byLabel[lab]=[];order.push(lab)}byLabel[lab].push(sl)})
 ;order.forEach(lab=>out.push({court:c,name:c.name,slots:byLabel[lab],label:lab}))})})
 ;return out.sort((a,b)=>String(a.slots[0]).localeCompare(String(b.slots[0]))||String(a.name).localeCompare(String(b.name)))}
+/* LAYAW-CANCELLED-IN-LIST — a cancelled booking used to render nowhere, so
+   "Confirm anyway" could not be reached from any screen. Payment that arrives
+   after the hold expires is ordinary; the record has to be findable on its own
+   date. Collapsed by default: on a normal day these are just expired holds. */
+function dayCancelled(){return orderGroups(DAY.filter(b=>b&&"cancelled"===b.status))}
+function renderListCancelled(){const wrap=$("listView"),gs=dayCancelled();if(!gs.length)return
+/* The empty notice is wrong once there is something to show. */
+;if(1===wrap.children.length&&wrap.firstElementChild&&wrap.firstElementChild.classList.contains("empty"))wrap.innerHTML=""
+;const head=document.createElement("div");head.className="cxl-head"
+;const body=document.createElement("div");body.hidden=!0
+;const say=()=>{head.textContent=(body.hidden?"\u25B8":"\u25BE")+"  Cancelled on this date ("+gs.length+")"}
+;say();head.onclick=()=>{body.hidden=!body.hidden;say()}
+;gs.forEach(g=>{const s=g[0],key=groupKey(g)
+,courts=[...new Set(g.map(b=>b.court))].sort().join(", ")
+,amt=g.reduce((a,b)=>a+Number(b.amount||0),0)
+,why=s.cancelReason?" \u00B7 "+esc(s.cancelReason):s.cancelledBy?" \u00B7 cancelled by "+esc(s.cancelledBy):""
+;const el=document.createElement("div");el.className="booking is-cxl"
+;el.innerHTML='<div class="row1"><span class="court">'+esc(courts)+'</span><span class="badge cancelled">cancelled</span><span class="amt">'+peso(amt)+'</span></div>'
++'<div class="times">'+slotsRange(s.slots)+'</div>'
++'<div class="who"><strong>'+nameOf(s)+"</strong> \u00B7 "+contactOf(s)+why+'</div>'
++'<div class="actions"><button class="act act-confirm" data-key="'+esc(key)+'" data-act="confirm">Confirm anyway</button><button class="act act-delete" data-key="'+esc(key)+'" data-act="delete">Delete</button></div>'
+;body.appendChild(el)})
+;body.querySelectorAll(".act").forEach(btn=>btn.onclick=()=>doAction(btn.getAttribute("data-key"),btn.getAttribute("data-act")))
+;wrap.appendChild(head);wrap.appendChild(body)}
 function renderListBlocks(hasBookings){const wrap=$("listView");const bl=dayBlocks()
 ;if(!bl.length){if(!hasBookings)wrap.innerHTML='<div class="empty">Nothing on this date yet.</div>';return}
 ;bl.forEach(b=>{const el=document.createElement("div");el.className="booking is-block"
@@ -1321,7 +1354,10 @@ function renderList(){const t=$("listView");t.innerHTML=""
 ;const e=orderGroups(DAY.filter(t=>isLiveBooking(t)));e.length?(e.forEach(e=>{
 const n=groupStatus(e),a=[...new Set(e.map(t=>t.court))].sort(),o=e.reduce((t,e)=>t+Number(e.amount||0),0),s=e[0],i=groupKey(e),c=e.map(t=>(t.slots||[]).slice().sort().join(","))
 ;let r=c.every(t=>t===c[0])?'<div class="times">'+slotsRange(s.slots)+"</div>":e.slice().sort((t,e)=>String(t.court).localeCompare(String(e.court))).map(t=>'<div class="times"><strong>'+t.court+":</strong> "+slotsRange(t.slots)+"</div>").join(""),l=""
-;"pending"===n?l='<button class="act act-confirm" data-key="'+i+'" data-act="confirm">Confirm</button><button class="act act-cancel" data-key="'+i+'" data-act="cancel">Cancel</button>':"confirmed"===n&&(l='<button class="act act-cancel" data-key="'+i+'" data-act="cancel">Cancel booking</button>')
+/* LAYAW-RECONFIRM — a cancelled booking used to offer nothing but Delete.
+   Payment that arrives after the hold expires is ordinary, and the record has
+   to be recoverable. */
+;"pending"===n?l='<button class="act act-confirm" data-key="'+i+'" data-act="confirm">Confirm</button><button class="act act-cancel" data-key="'+i+'" data-act="cancel">Cancel</button>':"confirmed"===n?l='<button class="act act-cancel" data-key="'+i+'" data-act="cancel">Cancel booking</button>':l='<button class="act act-confirm" data-key="'+i+'" data-act="confirm">Confirm anyway</button>'
 ;const d=document.createElement("div");d.className="booking";d.style.cursor="pointer";d.dataset.key=i;const u=emailOf(s)
 ;d.innerHTML='<div class="row1"><span class="court">'+a.join(", ")+'</span><span class="badge '+n+'">'+n+'</span><span class="amt">'+peso(o)+"</span></div>"+r+'<div class="who"><strong>'+nameOf(s)+"</strong> · "+contactOf(s)+(u?" · "+u:"")+"</div>"+(l?'<div class="actions">'+l+"</div>":""),
 t.appendChild(d)
@@ -1329,6 +1365,7 @@ t.appendChild(d)
 t.querySelectorAll(".booking").forEach(card=>card.onclick=ev=>{if(ev.target.closest(".act"))return;
 const grp=DAY.filter(b=>(b.bookingId||b.id)===card.dataset.key);if(grp.length)openDetail(grp[0])})):0
 ;renderListBlocks(e.length)
+;renderListCancelled()
 }function buildSlots(){
 const t=Number(SETTINGS.openHour??8),e=Number(SETTINGS.closeHour??22),n=Number(SETTINGS.slotMinutes??60),a=[]
 ;for(let o=60*t;o+n<=60*e;o+=n)a.push({key:pad2(Math.floor(o/60))+":"+pad2(o%60),mins:o});return a}
@@ -1409,7 +1446,7 @@ e.appendChild(c),i.appendChild(e)}
 }),s.appendChild(i)})}function openDetail(t){
 const e=t.bookingId?DAY.filter(e=>e.bookingId===t.bookingId&&"cancelled"!==e.status):[t],n=e.length?e:[t],a=groupStatus(n),o=[...new Set(n.map(t=>t.court))].sort().join(", "),s=n.reduce((t,e)=>t+Number(e.amount||0),0),i=n[0],c=i.bookingId||i.id,r=i.bookingId||i.id,l=n.map(t=>(t.slots||[]).slice().sort().join(",")),d=l.every(t=>t===l[0])?'<div class="mrow"><span>Time:</span> '+slotsRange(i.slots)+"</div>":n.slice().sort((t,e)=>String(t.court).localeCompare(String(e.court))).map(t=>'<div class="mrow"><span>'+t.court+":</span> "+slotsRange(t.slots)+"</div>").join("")
 ;let u=""
-;"pending"===a?u='<button class="act act-confirm" data-key="'+c+'" data-act="confirm">Confirm</button><button class="act act-cancel" data-key="'+c+'" data-act="cancel">Cancel</button>':"confirmed"===a&&(u='<button class="act act-cancel" data-key="'+c+'" data-act="cancel">Cancel booking</button>')
+;"pending"===a?u='<button class="act act-confirm" data-key="'+c+'" data-act="confirm">Confirm</button><button class="act act-cancel" data-key="'+c+'" data-act="cancel">Cancel</button>':"confirmed"===a?u='<button class="act act-cancel" data-key="'+c+'" data-act="cancel">Cancel booking</button>':u='<button class="act act-confirm" data-key="'+c+'" data-act="confirm">Confirm anyway</button>'
 ;u+='<button class="act act-delete" data-key="'+c+'" data-act="delete">Delete</button>'
 ;const m=i.bookingId&&CONTACTS[i.bookingId]&&CONTACTS[i.bookingId].note?CONTACTS[i.bookingId].note:"",h=i.handledBy||i.bookingId&&CONTACTS[i.bookingId]&&CONTACTS[i.bookingId].handledBy||""
 ;$("detailModal").innerHTML="<h3>"+o+' · <span class="badge '+a+'">'+a+'</span></h3><div class="mrow"><span>Date:</span> '+niceDate(i.date)+"</div>"+d+'<div class="mrow"><span>Booker:</span> <strong>'+nameOf(i)+'</strong></div><div class="mrow"><span>Contact:</span> '+contactOf(i)+"</div>"+(emailOf(i)?'<div class="mrow"><span>Email:</span> '+emailOf(i)+"</div>":"")+(i.paymentMethod?'<div class="mrow"><span>Payment:</span> '+i.paymentMethod+"</div>":"")+(h?'<div class="mrow"><span>Handled by:</span> '+h+"</div>":"")+'<div class="mrow"><span>Total:</span> <strong>'+peso(s)+'</strong></div><div class="note-box"><label class="note-label">Note</label><textarea id="noteInput" class="note-input" placeholder="Add a private note about this booking…">'+m+'</textarea><button class="mini-btn" id="saveNoteBtn" data-id="'+(i.bookingId||"")+'">Save note</button><span class="note-msg" id="noteMsg"></span></div><div class="modal-actions"><button class="btn-ghost" id="detailClose">Close</button><button class="btn-ghost" id="viewReceiptBtn">View receipt</button></div>'+(u?'<div class="modal-actions">'+u+"</div>":""),
@@ -1453,7 +1490,17 @@ async function doAction(t,e){let cx=null;if("cancel"===e){if(cx=await askCancelD
 if("delete"===e){a.forEach(id=>o.delete(db.collection("bookings").doc(id)));await o.commit();
 try{$("detailOverlay").classList.remove("show")}catch(t){}
 toast("Booking deleted.")}
-else{const patch="confirm"===e?{status:"confirmed"}:{status:"cancelled",cancelledBy:cx.by,cancelReason:cx.reason||"",
+else{
+/* LAYAW-RECONFIRM — cancelling released these slots, so somebody else may be
+   holding them now. Confirming on top of that would double-book a court and
+   nobody would find out until two groups turned up. */
+if("confirm"===e){const mine=DAY.filter(b=>a.indexOf(b.id)>=0)
+;const want=new Set();mine.forEach(b=>(b.slots||[]).forEach(sl=>want.add(b.court+"|"+sl)))
+;const clash=[]
+;DAY.forEach(b=>{if(a.indexOf(b.id)>=0||!isLiveBooking(b))return
+;(b.slots||[]).forEach(sl=>{if(want.has(b.court+"|"+sl))clash.push(b.court+" "+hourLabel(hm2min(sl)))})})
+;if(clash.length)return void toast("Already taken: "+[...new Set(clash)].slice(0,3).join(", ")+". Cancel that booking first.")}
+const patch="confirm"===e?{status:"confirmed"}:{status:"cancelled",cancelledBy:cx.by,cancelReason:cx.reason||"",
 cancelledAt:firebase.firestore.FieldValue.serverTimestamp()}
 ;a.forEach(n=>o.update(db.collection("bookings").doc(n),patch)),
 await o.commit(),toast("confirm"===e?"Booking confirmed.":"Booking cancelled.")}}catch(t){console.error(t),
@@ -1558,6 +1605,9 @@ document.addEventListener("click",e=>{const m=$("slotMenu");
 if(m&&m.classList.contains("show")&&!m.contains(e.target))closeSlotMenu()}),
 window.addEventListener("resize",()=>closeSlotMenu()),
 $("multiCourtBtn").onclick=()=>openMultiCourt(),
+/* LAYAW-MC-IN-BOOKINGS — the same picker, reachable from the screen people
+   are actually on when they want it. */
+$("multiCourtBtn2")&&($("multiCourtBtn2").onclick=()=>openMultiCourt()),
 $("multiCourtClose").onclick=()=>closeMultiCourt(),
 $("multiCourtOverlay").onclick=e=>{e.target===$("multiCourtOverlay")&&closeMultiCourt()},
 $("mcSelectAllCourts").onclick=()=>mcSelectAllCourts(!0),
