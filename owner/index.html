@@ -461,6 +461,9 @@ font-size:12.5px;padding:8px 14px;border-radius:9px;cursor:pointer;transition:ba
 .txn-table td{padding:11px 8px;border-bottom:1px solid var(--line)}
 .txn-table td.amt{font-weight:800;color:var(--text);text-align:right}
 .txn-table .method{font-size:11px;font-weight:700;background:var(--bg);padding:3px 9px;border-radius:999px}
+/* LAYAW-TXN-CLICK */
+.txn-table tbody tr[data-b]{cursor:pointer}
+.txn-table tbody tr[data-b]:hover td{background:var(--bg)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}
 }
 @media print{:root{--bg:#fff;--card:#fff;--elev:#fff;--text:#000;--text-2:#111;--muted:#333;--line:#ccc;--sidebar:#fff;--sidebar-2:#fff;--input-bg:#fff;--input-line:#999}body,html{background:#fff!important;color:#000!important}*{color:#000!important;box-shadow:none!important;text-shadow:none!important}.card,.kpi,.pos-row,.container,.content{background:#fff!important;border-color:#ccc!important}.rev-total,.kpi .kd .up,.pos-row.change strong,.up{color:#04284D!important}svg [fill],svg[fill]{fill:#04284D!important}svg [stroke]{stroke:#04284D!important}.sidebar,.hamburger,.icon-btn,.bell,.signout,.user-menu,.save-bar button,.act{display:none!important}}
@@ -2145,7 +2148,7 @@ n.textContent=t>99?"99+":t):n.style.display="none",$("kPending")&&($("kPending")
 await ensureContacts(PENDING),renderNotif()},e=>console.error(e))}function setView(e){currentView=e,
 $("tabList").classList.toggle("on","list"===e),$("tabGrid").classList.toggle("on","grid"===e),
 $("listView").style.display="list"===e?"block":"none",$("gridView").style.display="grid"===e?"block":"none",renderView()
-}function renderView(){"list"===currentView?renderList():renderGrid()}
+}function renderView(){"list"===currentView?renderList():renderGrid();flushTxnOpen()}
 /* Expired reservations should free their slot on their own. Firestore doesn't
    push an update when a holdUntil simply passes, so re-render on a timer to drop
    them from the grid, list, and the day's counts. */
@@ -2660,6 +2663,24 @@ catch(e){say("Could not remove it.","bad")}finally{del.disabled=!1}}})}
 function payLabel(k){const m={GCash:SETTINGS.gcashLabel||"GCash",Maya:SETTINGS.mayaLabel||"Maya",
 Bank:SETTINGS.bankLabel||"Bank Transfer",Bank2:SETTINGS.bank2Label||"Bank Transfer 2",Cash:"Cash"}
 ;return m[k]||k}
+/* LAYAW-TXN-CLICK — a transaction opens its booking, where the receipt,
+   the contact and the note live. The table spans 90 days, so the row is
+   usually not on the day currently selected: move the calendar there first
+   and open the detail once that day's bookings have arrived. */
+var TXN_OPEN=null
+function goBookings(){const n=document.querySelector('.nav-item[data-sec="bookings"]');n&&setActiveNav(n);openSection("bookings")}
+function flushTxnOpen(){if(!TXN_OPEN)return
+/* one shot — a request that finds nothing must not fire on a later day */
+;const id=TXN_OPEN;TXN_OPEN=null
+;const row=(DAY||[]).find(b=>(b.bookingId||b.id)===id)
+;row?openDetail(row):toast("That booking is no longer on this date.")}
+function openTxn(id,date){if(!id)return
+;goBookings()
+;if(date&&date!==selectedDate){TXN_OPEN=id;selectedDate=date;renderCalendar();watchDay();return}
+;const row=(DAY||[]).find(b=>(b.bookingId||b.id)===id)
+;row?openDetail(row):(TXN_OPEN=id,watchDay())}
+function wireTxnRows(){document.querySelectorAll("#txnTable tbody tr[data-b]").forEach(tr=>{
+tr.onclick=()=>openTxn(tr.getAttribute("data-b"),tr.getAttribute("data-d"))})}
 async function renderPayments(){$("payByMethod").innerHTML='<div class="empty">Loading…</div>',await ensureAnalytics(),
 await ensureAllContacts()
 ;const e=ALLB.filter(e=>"confirmed"===e.status),t=e.reduce((e,t)=>e+Number(t.amount||0),0),n=orderGroups(ALLB.filter(e=>"pending"===e.status)),a=ALLB.filter(e=>"pending"===e.status).reduce((e,t)=>e+Number(t.amount||0),0),o=confRev(ALLB.filter(e=>inSaleMonth(e,0))),s=confRev(ALLB.filter(e=>inSaleMonth(e,1)))
@@ -2670,8 +2691,9 @@ const t=e.paymentMethod||"Other";r[t]=(r[t]||0)+Number(e.amount||0)})
 ;$("payByMethod").innerHTML=i.length?i.map(([e,t])=>'<div class="barline"><span class="bl-l">'+esc(payLabel(e))+'</span><span class="bl-track"><span class="bl-fill" style="width:'+t/c*100+'%"></span></span><span class="bl-v">'+peso(t)+"</span></div>").join(""):'<div class="empty">No payment methods configured yet.</div>'
 ;const d=s>0?Math.round((o-s)/s*100):o>0?100:0
 ;$("payTrend").innerHTML='<div class="big-stat">'+peso(o)+'</div><div class="big-sub">'+(d>=0?'<span style="color:var(--pos);font-weight:700">▲ '+d+"%</span>":'<span style="color:var(--cancel);font-weight:700">▼ '+Math.abs(d)+"%</span>")+" vs last month ("+peso(s)+")</div>"
-;const l=e.slice().sort((e,t)=>e.date<t.date?1:-1).slice(0,25).map(e=>"<tr><td>"+niceDate(e.date)+"</td><td>"+esc(nameOf(e))+"</td><td>"+esc(e.court||"—")+'</td><td><span class="method">'+esc(e.paymentMethod||"—")+'</span></td><td class="amt">'+peso(e.amount)+"</td></tr>").join("")
+;const l=e.slice().sort((e,t)=>e.date<t.date?1:-1).slice(0,25).map(e=>'<tr data-b="'+esc(e.bookingId||e.id)+'" data-d="'+esc(e.date||"")+'"><td>'+niceDate(e.date)+"</td><td>"+esc(nameOf(e))+"</td><td>"+esc(e.court||"—")+'</td><td><span class="method">'+esc(e.paymentMethod||"—")+'</span></td><td class="amt">'+peso(e.amount)+"</td></tr>").join("")
 ;$("txnTable").innerHTML='<thead><tr><th>Date</th><th>Player</th><th>Court</th><th>Method</th><th style="text-align:right">Amount</th></tr></thead><tbody>'+(l||'<tr><td colspan="5" class="empty">No transactions yet.</td></tr>')+"</tbody>"
+;wireTxnRows()
 }$("addPromoBtn").onclick=()=>openPromoModal(),$("addTimeWin").onclick=()=>$("promoTimes").appendChild(winRow()),
 $("addDateRange").onclick=()=>$("promoDates").appendChild(dateRow()),
 $("promoCancel").onclick=()=>$("promoOverlay").classList.remove("show"),$("promoOverlay").onclick=e=>{
