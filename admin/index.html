@@ -170,6 +170,9 @@ table.sched td.book-cell.confirmed .nm{color:var(--conf-tx)}
 table.sched td.book-cell.pending .stt{color:var(--pend-tx)}
 .scell-open{background:var(--open-bg);color:var(--open-tx);border-radius:9px;padding:12px 4px;text-align:center;font-size:13px;font-weight:700}
 /* An hour already gone: readable, clearly inert, and not a button. */
+/* LAYAW-BLOCK-HISTORY — a block that has already happened is a record, not
+   a control: it keeps its colour and its name, but reads as finished. */
+.scell-blocked.is-past{opacity:.72;filter:grayscale(.3);cursor:default}
 .scell-past{background:#26262C;color:#8E8E97;border-radius:9px;padding:12px 4px;text-align:center;font-size:13px;font-weight:700;cursor:default}
 .slot-menu{position:fixed;z-index:9000;display:none;min-width:190px;background:var(--elev);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
 .slot-menu.show{display:block}
@@ -261,6 +264,9 @@ box-shadow:inset 0 0 0 2px var(--green);border-color:var(--green)}
 .court-card .ci svg{width:18px;height:18px}
 .court-card .cn{font-weight:800;font-size:14px}
 .court-card .ct{font-size:12px;color:var(--muted);margin-bottom:10px}
+/* LAYAW-TODAY-BLOCKS */
+.court-card .cbt{font-size:10.5px;font-weight:700;color:var(--muted);margin-top:6px;line-height:1.35;white-space:normal}
+.court-card .cbt b{color:var(--text);font-weight:800}
 .court-card .toggle-hint{font-size:10px;color:var(--muted);margin-top:8px;letter-spacing:.02em}
 .court-card.busy{opacity:.55;pointer-events:none}
 .pill{display:inline-block;font-size:11px;font-weight:800;padding:5px 11px;border-radius:999px}
@@ -891,6 +897,16 @@ await loadBase();const t=today();viewYear=t.getFullYear(),viewMonth=t.getMonth()
 renderCalendar(),renderSchedHead(),watchDay(),watchPending(),renderCourtStatus(),watchCourts(),startExpiryRefresh()}function esc(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 var IC_COURT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/></svg>';
 function slotKeyNow(){var n=Number((SETTINGS&&SETTINGS.slotMinutes)||60),d=new Date(),m=60*d.getHours()+d.getMinutes(),st=Math.floor(m/n)*n;return String(Math.floor(st/60)).padStart(2,"0")+":"+String(st%60).padStart(2,"0")}
+/* LAYAW-TODAY-BLOCKS — the pill is "right now"; this is the rest of today,
+   so the card and the booking page stop telling different stories. */
+function todayBlockedText(court){try{
+const d=dstr(today()),len=Number(SETTINGS.slotMinutes??60),sl=blocksFor(court,d).slots
+;if(!sl.length)return""
+;const mins=sl.map(hm2min).sort((a,b)=>a-b),runs=[]
+;mins.forEach(m=>{const last=runs[runs.length-1]
+;if(last&&m===last[1])last[1]=m+len;else runs.push([m,m+len])})
+;return runs.map(r=>hourLabel(r[0])+"-"+hourLabel(r[1])).join(", ")}
+catch(e){return""}}
 function renderCourtStatus(){var e=$("courtStatus");if(!e)return;if(!COURTS.length){e.innerHTML='<div class="empty" style="color:var(--muted);font-size:13px">No courts set up yet.</div>';return}
 e.innerHTML="";COURTS.forEach(function(o){var un="unavailable"===String(o.status||"").toLowerCase();
 var s=un?"na":"avail",r=un?"Not Available":"Available";
@@ -898,7 +914,7 @@ var s=un?"na":"avail",r=un?"Not Available":"Available";
 if(!un&&isCourtBlocked(o,dstr(today()),slotKeyNow()))s="maint",r="Blocked";
 var ty=o.type?o.type.charAt(0).toUpperCase()+o.type.slice(1):"";
 var c=document.createElement("div");c.className="court-card";
-c.innerHTML='<div class="ci">'+IC_COURT+'</div><div class="cn">'+esc(o.name)+'</div><div class="ct">'+(ty?"("+esc(ty)+")":"&nbsp;")+'</div><span class="pill '+s+'">'+r+'</span><div class="toggle-hint">Tap to manage availability</div>';
+c.innerHTML='<div class="ci">'+IC_COURT+'</div><div class="cn">'+esc(o.name)+'</div><div class="ct">'+(ty?"("+esc(ty)+")":"&nbsp;")+'</div><span class="pill '+s+'">'+r+'</span>'+(function(){var bt=todayBlockedText(o);return bt?'<div class="cbt">Blocked today: <b>'+esc(bt)+'</b></div>':''})()+'<div class="toggle-hint">Tap to manage availability</div>';
 c.onclick=function(){openCourtModal(o)};e.appendChild(c)})}
 let CAV_COURT=null;
 function openCourtModal(court){CAV_COURT=court;
@@ -947,7 +963,7 @@ function prunePastBlocks(arr){const t=dstr(today())
 function prunedPatch(patch){return patch&&Array.isArray(patch.blocks)
 ?Object.assign({},patch,{blocks:prunePastBlocks(patch.blocks)}):patch}
 async function saveCourtField(patch){if(!CAV_COURT||!CAV_COURT.id)return!1;
-patch=prunedPatch(patch);
+patch=await archivedPatch(CAV_COURT,patch);
 try{await db.collection("courts").doc(CAV_COURT.id).update(patch);
 const idx=COURTS.findIndex(c=>c.id===CAV_COURT.id);
 if(idx>=0){Object.assign(COURTS[idx],patch);CAV_COURT=COURTS[idx]}
@@ -1127,7 +1143,7 @@ function mcDates(){let s=dateFieldValue("mcStart"),e=dateFieldValue("mcEnd")
    software could apply for them. */
 ;if(s&&!e)e=s;if(e&&!s)s=e;if(!s||!e)return[]
 ;return daysBetween(s,e)}
-async function mcSaveCourt(court,patch){patch=prunedPatch(patch)
+async function mcSaveCourt(court,patch){patch=await archivedPatch(court,patch)
 ;try{await db.collection("courts").doc(court.id).update(patch);
 const idx=COURTS.findIndex(c=>c.id===court.id);if(idx>=0)Object.assign(COURTS[idx],patch);return!0}
 catch(e){console.error(e);return!1}}
@@ -1242,7 +1258,7 @@ if(blocked){next=cur.map(b=>b.date===selectedDate?blkDropLabels(Object.assign(b,
 else{next=cur;const ex=next.find(b=>b.date===selectedDate);
 if(ex){if(!ex.slots.includes(slotKey))ex.slots.push(slotKey);ex.slots.sort();blkSetLabels(ex,[slotKey],typedLabel,typedPopup)}
 else next.push(blkSetLabels({date:selectedDate,slots:[slotKey],labels:{},notes:{}},[slotKey],typedLabel,typedPopup))}
-try{await db.collection("courts").doc(court.id).update({blocks:prunePastBlocks(next)});
+try{await db.collection("courts").doc(court.id).update({blocks:await archivePastBlocks(court,next)});
 const idx=COURTS.findIndex(c=>c.id===court.id);if(idx>=0)COURTS[idx].blocks=next;
 /* Note lives per court+date. Keep it while any slot that day is still
    blocked; drop it once the last one is opened, so no name is left
@@ -1274,7 +1290,7 @@ try{renderCourtStatus()}catch(e){}
 try{renderSchedHead();renderGrid()}catch(e){}
 if(CAV_COURT){var fresh=COURTS.find(function(c){return c.id===CAV_COURT.id});if(fresh){CAV_COURT=fresh;try{renderCavStatus();renderCavBlocks();if(dateFieldValue("cavDate"))renderCavSlots(!0)}catch(e){}}}
 },function(e){console.warn("courts watch:",e)})}
-function watchDay(){dayUnsub&&dayUnsub(),$("dayTitle").textContent=niceDate(selectedDate),/* block notes are per-date, so refresh them whenever the day changes */loadBlockNotesForDate(selectedDate).then(function(){try{renderGrid()}catch(e){}}),
+function watchDay(){dayUnsub&&dayUnsub(),$("dayTitle").textContent=niceDate(selectedDate),/* block notes are per-date, so refresh them whenever the day changes */Promise.all([loadBlockNotesForDate(selectedDate),loadBlockHistoryForDate(selectedDate)]).then(function(){try{renderView()}catch(e){try{renderGrid()}catch(e2){}}}),
 dayUnsub=db.collection("bookings").where("date","==",selectedDate).onSnapshot(async t=>{DAY=[],t.forEach(t=>DAY.push({
 id:t.id,...t.data()})),DAY.sort((t,e)=>{const n=t.createdAt&&t.createdAt.seconds||0
 ;return(e.createdAt&&e.createdAt.seconds||0)-n});const e=orderGroups(DAY.filter(t=>isLiveBooking(t)));let n=0,a=0
@@ -1301,15 +1317,14 @@ window.__expiryTimer=setInterval(function(){try{recountStats();renderView()}catc
 /* LAYAW-BLOCKS-IN-LIST — the grid has always drawn blocks; the list never
    did, so the same day looked empty in one view and busy in the other. */
 function dayBlocks(){const d=selectedDate,out=[]
-;(COURTS||[]).forEach(c=>{(c.blocks||[]).forEach(b=>{
-if(b.date!==d||!(b.slots||[]).length)return
+;(COURTS||[]).forEach(c=>{const bf=blocksFor(c,d);if(!bf.slots.length)return
 /* One court can carry several labels on one date — Open Play in the morning,
-   a private event at night, inside the same block entry. One row each, or the
-   list shows the first and hides the rest. */
+   a private event at night. One row each, or the list shows the first and
+   hides the rest. */
 ;const byLabel={},order=[]
-;(b.slots||[]).slice().sort().forEach(sl=>{const lab=(b.labels&&b.labels[sl])||""
+;bf.slots.forEach(sl=>{const lab=bf.labels[sl]||""
 ;if(!byLabel[lab]){byLabel[lab]=[];order.push(lab)}byLabel[lab].push(sl)})
-;order.forEach(lab=>out.push({court:c,name:c.name,slots:byLabel[lab],label:lab}))})})
+;order.forEach(lab=>out.push({court:c,name:c.name,slots:byLabel[lab],label:lab}))})
 ;return out.sort((a,b)=>String(a.slots[0]).localeCompare(String(b.slots[0]))||String(a.name).localeCompare(String(b.name)))}
 /* LAYAW-CANCELLED-IN-LIST — a cancelled booking used to render nowhere, so
    "Confirm anyway" could not be reached from any screen. Payment that arrives
@@ -1420,7 +1435,38 @@ if("reserved"===e.status){const hu=bkHoldMs(e);return!(!hu||hu<Date.now())}retur
    courtId__date to match how the owner writes them. */
 var BLOCK_NOTES={}
 
-;function isCourtBlocked(court,date,slotKey){return!!court&&Array.isArray(court.blocks)&&court.blocks.some(b=>b&&b.date===date&&Array.isArray(b.slots)&&b.slots.includes(slotKey))}
+;/* LAYAW-BLOCK-HISTORY — see the patch note. courts/{id} keeps today onward
+   because the booking page downloads it on every load; older entries move to
+   courtBlockHistory, which only the signed-in staff pages read. Nothing is
+   deleted any more. */
+var HIST_BLOCKS={}
+function histKey(courtId,date){return courtId+"|"+date}
+async function loadBlockHistoryForDate(date){try{
+const snap=await db.collection("courtBlockHistory").where("date","==",date).get()
+;snap.forEach(function(d){const v=d.data();if(v&&v.courtId)HIST_BLOCKS[histKey(v.courtId,v.date)]={slots:v.slots||[],labels:v.labels||{}}})}
+catch(e){console.warn("block history load failed",e)}}
+/* The live entry and the archived one, read as one block for that date. */
+function blocksFor(court,date){const out={slots:[],labels:{}};if(!court)return out
+;(Array.isArray(court.blocks)?court.blocks:[]).forEach(function(b){if(!b||b.date!==date)return
+;(b.slots||[]).forEach(function(s){if(out.slots.indexOf(s)<0)out.slots.push(s)})
+;Object.assign(out.labels,b.labels||{})})
+;const h=HIST_BLOCKS[histKey(court.id,date)]
+;if(h){(h.slots||[]).forEach(function(s){if(out.slots.indexOf(s)<0)out.slots.push(s)})
+;Object.assign(out.labels,h.labels||{})}
+;out.slots.sort();return out}
+/* Every write that would drop expired entries files them first. */
+async function archivePastBlocks(court,arr){const t=dstr(today())
+;const past=(Array.isArray(arr)?arr:[]).filter(function(b){return b&&String(b.date||"")<t&&(b.slots||[]).length})
+;for(const b of past){try{
+await db.collection("courtBlockHistory").doc(court.id+"__"+b.date).set({
+courtId:court.id,courtName:court.name||"",date:b.date,slots:b.slots||[],labels:b.labels||{},
+archivedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:!0})
+;HIST_BLOCKS[histKey(court.id,b.date)]={slots:b.slots||[],labels:b.labels||{}}}
+catch(e){console.warn("could not archive a past block",e)}}
+return prunePastBlocks(arr)}
+async function archivedPatch(court,patch){return patch&&Array.isArray(patch.blocks)
+?Object.assign({},patch,{blocks:await archivePastBlocks(court,patch.blocks)}):patch}
+function isCourtBlocked(court,date,slotKey){return blocksFor(court,date).slots.indexOf(slotKey)>=0}
 function bkRank(e){return"confirmed"===e.status?3:"pending"===e.status?2:"reserved"===e.status?1:0}
 function renderGrid(){if(!SETTINGS||!COURTS.length)return void($("schedBody").innerHTML="")
 ;renderSchedPills();setTimeout(sizeSchedCard,0)
@@ -1436,10 +1482,12 @@ c.textContent=hourLabel(t.mins)+"-"+hourLabel(t.mins+e),i.appendChild(c);const S
 a.rowSpan=e.len,a.innerHTML='<div class="nm">'+nameOf(t)+'</div><div class="stt">'+n.toUpperCase()+"</div>",
 a.onclick=()=>openDetail(t),i.appendChild(a)}else{const e=document.createElement("td");e.className="cell"
 ;const c=document.createElement("div");
-if(gridSlotIsPast(SLOTMINS)){c.className="scell-past",c.textContent="Past"}
+/* LAYAW-BLOCK-HISTORY — "Past" is only for an hour with nothing on it. */
+if(gridSlotIsPast(SLOTMINS)&&!isCourtBlocked(t,selectedDate,SLOTKEY)){c.className="scell-past",c.textContent="Past"}
 else if("unavailable"===String(t.status||"").toLowerCase()){c.className="scell-na",c.textContent="Not Available"}
 else if(isCourtBlocked(t,selectedDate,SLOTKEY)){c.className="scell-blocked",c.textContent="Blocked",(function(){var nt=noteFor(t.id,selectedDate,SLOTKEY);if(nt){var d=document.createElement("div");d.className="stt";d.textContent=nt;d.style.cssText="font-size:10.5px;opacity:.85;margin-top:2px;white-space:normal;line-height:1.3";c.appendChild(d);c.title=nt}})(),
-c.style.cursor="pointer",c.onclick=ev=>openSlotMenu(ev,t,SLOTKEY,!0)}
+gridSlotIsPast(SLOTMINS)?(c.className="scell-blocked is-past",c.style.cursor="default")
+:(c.style.cursor="pointer",c.onclick=ev=>openSlotMenu(ev,t,SLOTKEY,!0))}
 else{c.className="scell-open",c.textContent="Open",
 c.style.cursor="pointer",c.onclick=ev=>openSlotMenu(ev,t,SLOTKEY,!1)}
 e.appendChild(c),i.appendChild(e)}
