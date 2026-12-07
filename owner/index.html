@@ -159,7 +159,9 @@ background:var(--line);transition:opacity .18s ease}
 .court-card .toggle-hint{font-size:10px;color:var(--muted);margin-top:8px;letter-spacing:.02em}.court-card.busy{opacity:.55;pointer-events:none}
 .recent-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
 .recent-row:last-child{border-bottom:none}
-.recent-row .rt{font-weight:700;min-width:138px}
+/* LAYAW-UPCOMING-RECENT */
+.recent-row .rd{font-weight:700;min-width:96px}
+.recent-row .rt{font-weight:600;min-width:112px}
 .recent-row .rc{color:var(--muted);min-width:78px}
 .recent-row .rn{flex:1}
 .badge{font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em}
@@ -396,7 +398,7 @@ table.sched td.book-cell.pending .stt{color:var(--pend-tx)}
 .dash-greet h2{font-size:22px}
 }
 @media (max-width:520px){.kpi-grid{grid-template-columns:1fr}
-.recent-row .rt{min-width:0}
+.recent-row .rt,.recent-row .rd{min-width:0}
 }
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
 .fld.full{grid-column:1/-1}
@@ -757,7 +759,7 @@ table.slots .time-cell,table.sched td.time-cell{
   .form-grid{grid-template-columns:1fr}
   /* Fixed minimums on a flex row cannot fit; let the row wrap instead. */
   .recent-row{flex-wrap:wrap}
-  .recent-row .rt,.recent-row .rc{min-width:0}
+  .recent-row .rt,.recent-row .rc,.recent-row .rd{min-width:0}
   /* Nothing may push the page sideways. */
   .content,.card{min-width:0}
 }
@@ -1001,7 +1003,7 @@ input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.75);cursor:po
 </div>
 </div> <div class="card">
 <div class="card-head">
-<h3>Recent Bookings</h3>
+<h3 id="recentTitle">Recent Bookings</h3>
 <span class="link" data-go="bookings">View all</span>
 </div>
 <div id="recentList">
@@ -1962,14 +1964,25 @@ async function removeBlock(date){const bl0=courtBlocks().find(function(x){return
 const ok=await saveCourtField({blocks:bl});
 if(ok){if(CAV_COURT){const gone=(courtBlocks().find(function(x){return x.date===date})||{}).slots||[];const had=(bl0||[]).slots||[];for(const sl of had)await saveBlockNote(CAV_COURT.id,date,sl,"")}
 renderCavSlots();renderCavBlocks();toast("Block removed.")}}
-async function renderRecent(){const e=$("recentList"),t=orderGroups(ALLB.slice().sort((e,t)=>{
-const n=e.createdAt&&e.createdAt.seconds||0;return(t.createdAt&&t.createdAt.seconds||0)-n
-}).filter(e=>"cancelled"!==e.status)).slice(0,5);t.length?(await ensureContacts(t.map(e=>e[0])),e.innerHTML="",
+/* LAYAW-UPCOMING-RECENT — which five rows the card shows, per scope.
+   Upcoming: from today onward, soonest first, which is what the word means.
+   Today: the latest bookings taken, unchanged. Neither counts an abandoned
+   checkout as a booking any more. */
+function recentGroups(){
+if("ahead"===DASH_SCOPE)return orderGroups(ALLB.filter(b=>realBooking(b)&&fromToday(b)).slice().sort((a,b)=>{
+if(a.date!==b.date)return a.date<b.date?-1:1
+;const f=x=>(x.slots||[]).slice().sort()[0]||"00:00";return hm2min(f(a))-hm2min(f(b))})).slice(0,5)
+;return orderGroups(ALLB.slice().sort((a,b)=>{
+const n=a.createdAt&&a.createdAt.seconds||0;return(b.createdAt&&b.createdAt.seconds||0)-n
+}).filter(realBooking)).slice(0,5)}
+async function renderRecent(){const e=$("recentList"),ahead="ahead"===DASH_SCOPE,h=$("recentTitle")
+;h&&(h.textContent=ahead?"Upcoming Bookings":"Recent Bookings")
+;const t=recentGroups();t.length?(await ensureContacts(t.map(e=>e[0])),e.innerHTML="",
 t.forEach(t=>{
 const n=t[0],a=groupStatus(t),o=[...new Set(t.map(e=>e.court))].sort().join(", "),s=(n.slots||[]).slice().sort(),r=s.length?hourLabel(hm2min(s[0]))+" - "+hourLabel(hm2min(s[s.length-1])+Number(SETTINGS.slotMinutes??60)):"",i=document.createElement("div")
 ;i.className="recent-row",
-i.innerHTML='<span class="rt">'+r+'</span><span class="rc">'+esc(o)+'</span><span class="rn">'+esc(nameOf(n))+'</span><span class="badge '+a+'">'+a+"</span>",
-e.appendChild(i)})):e.innerHTML='<div class="empty">No bookings yet.</div>'}function renderCalendar(){
+i.innerHTML='<span class="rd">'+esc(n.date?niceDate(n.date):"\u2014")+'</span><span class="rt">'+r+'</span><span class="rc">'+esc(o)+'</span><span class="rn">'+esc(nameOf(n))+'</span><span class="badge '+a+'">'+a+"</span>",
+e.appendChild(i)})):e.innerHTML='<div class="empty">'+(ahead?"Nothing booked from today onward yet.":"No bookings yet.")+"</div>"}function renderCalendar(){
 $("calMonth").textContent=["January","February","March","April","May","June","July","August","September","October","November","December"][viewMonth]+" "+viewYear
 ;const e=$("calGrid");e.innerHTML="",["SUN","MON","TUE","WED","THU","FRI","SAT"].forEach(t=>{
 const n=document.createElement("div");n.className="dow",n.textContent=t,e.appendChild(n)})
