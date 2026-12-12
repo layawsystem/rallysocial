@@ -1968,10 +1968,17 @@ renderCavSlots();renderCavBlocks();toast("Block removed.")}}
    Upcoming: from today onward, soonest first, which is what the word means.
    Today: the latest bookings taken, unchanged. Neither counts an abandoned
    checkout as a booking any more. */
+/* The minute an order finishes: its last slot plus one slot. Same sum the
+   row's own "12PM - 6PM" is built from, so the two can never disagree. */
+function groupEndMin(g){const len=Number(SETTINGS.slotMinutes??60)
+;const m=[].concat.apply([],g.map(b=>b.slots||[])).map(hm2min)
+;return m.length?Math.max.apply(null,m)+len:0}
 function recentGroups(){
-if("ahead"===DASH_SCOPE)return orderGroups(ALLB.filter(b=>realBooking(b)&&fromToday(b)).slice().sort((a,b)=>{
+if("ahead"===DASH_SCOPE){const now=new Date(),t=dstr(now),mins=60*now.getHours()+now.getMinutes()
+;return orderGroups(ALLB.filter(b=>realBooking(b)&&fromToday(b)).slice().sort((a,b)=>{
 if(a.date!==b.date)return a.date<b.date?-1:1
-;const f=x=>(x.slots||[]).slice().sort()[0]||"00:00";return hm2min(f(a))-hm2min(f(b))})).slice(0,5)
+;const f=x=>(x.slots||[]).slice().sort()[0]||"00:00";return hm2min(f(a))-hm2min(f(b))}))
+.filter(g=>g[0].date!==t||groupEndMin(g)>mins).slice(0,5)}
 ;return orderGroups(ALLB.slice().sort((a,b)=>{
 const n=a.createdAt&&a.createdAt.seconds||0;return(b.createdAt&&b.createdAt.seconds||0)-n
 }).filter(realBooking)).slice(0,5)}
@@ -1982,7 +1989,7 @@ t.forEach(t=>{
 const n=t[0],a=groupStatus(t),o=[...new Set(t.map(e=>e.court))].sort().join(", "),s=(n.slots||[]).slice().sort(),r=s.length?hourLabel(hm2min(s[0]))+" - "+hourLabel(hm2min(s[s.length-1])+Number(SETTINGS.slotMinutes??60)):"",i=document.createElement("div")
 ;i.className="recent-row",
 i.innerHTML='<span class="rd">'+esc(n.date?niceDate(n.date):"\u2014")+'</span><span class="rt">'+r+'</span><span class="rc">'+esc(o)+'</span><span class="rn">'+esc(nameOf(n))+'</span><span class="badge '+a+'">'+a+"</span>",
-e.appendChild(i)})):e.innerHTML='<div class="empty">'+(ahead?"Nothing booked from today onward yet.":"No bookings yet.")+"</div>"}function renderCalendar(){
+e.appendChild(i)})):e.innerHTML='<div class="empty">'+(ahead?"Nothing coming up.":"No bookings yet.")+"</div>"}function renderCalendar(){
 $("calMonth").textContent=["January","February","March","April","May","June","July","August","September","October","November","December"][viewMonth]+" "+viewYear
 ;const e=$("calGrid");e.innerHTML="",["SUN","MON","TUE","WED","THU","FRI","SAT"].forEach(t=>{
 const n=document.createElement("div");n.className="dow",n.textContent=t,e.appendChild(n)})
